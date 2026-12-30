@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+data/dataset/**/*.jpg
+data/dataset/**/*.jpeg
+data/dataset/**/*.png
+data/dataset/**/*.webp
+data/dataset/**/*.bmp
+data/cropped/
+models/*.keras
+models/*.h5
+models/class_names.json
+outputs/*
+!outputs/.gitkeep
+.DS_Store
