@@ -53,8 +53,8 @@ data/dataset/
 ```
 
 - Perlu sekurang-kurangnya 2 kelas dan 10 gambar setiap kelas. Untuk hasil yang berguna, sasarkan **500 atau lebih setiap kelas**.
-- Guna JPG, PNG atau BMP.
-- **Potong gambar supaya subjek memenuhi bingkai.** Ini beri kesan besar pada accuracy (lihat [Hasil contoh](#hasil-contoh)).
+- Guna JPG, PNG, WebP atau BMP.
+- Kalau boleh, sediakan juga versi yang **dipotong rapat pada subjek** dalam folder kedua (contohnya `data/cropped/`), dengan nama kelas dan nama fail yang sama. Melatih dengan kedua-duanya beri hasil terbaik (lihat [Hasil contoh](#hasil-contoh)).
 - Pelbagaikan sudut, latar belakang dan pencahayaan.
 
 ## 3. Train
@@ -67,8 +67,10 @@ Pilihan tambahan:
 
 ```bash
 python src/train.py --epochs 80 --img-size 160
-python src/train.py --data-dir path/ke/dataset/lain
+python src/train.py --data-dir data/dataset data/cropped
 ```
+
+Gambar dibahagi 70% training, 15% validation dan 15% test. Versi penuh dan potong bagi gambar yang sama sentiasa berada dalam bahagian yang sama. Kalau `data/SOURCES.csv` ada lajur `file` dan `attribution`, semua gambar daripada jurugambar yang sama turut disatukan.
 
 Hasilnya:
 
@@ -76,7 +78,7 @@ Hasilnya:
 |---|---|
 | `models/image_classifier.keras` | Model yang digunakan oleh app |
 | `models/class_names.json` | Nama kelas |
-| `outputs/classification_report.txt` | Precision, recall dan accuracy |
+| `outputs/classification_report.txt` | Precision, recall dan accuracy pada test set |
 | `outputs/confusion_matrix.png` | Kelas mana yang tertukar |
 | `outputs/training_history.png` | Graf accuracy dan loss |
 
@@ -104,7 +106,7 @@ Tekan `Ctrl+C` di terminal untuk berhenti. App hanya boleh dibuka dari komputer 
 python app.py
 ```
 
-**Terminal** (guna seluruh gambar, jadi potong dulu)
+**Terminal** (guna seluruh gambar; gambar yang dipotong rapat lebih tepat)
 
 ```bash
 python src/predict.py path/to/image.jpg
@@ -114,18 +116,24 @@ Tukar tajuk app melalui `APP_TITLE` dalam `src/config.py`.
 
 ## Hasil contoh
 
-5 kelas burung, 548 gambar setiap kelas (2,740 semuanya), split 80/20. Had 50 epoch; training berhenti awal pada epoch 38 dan menyimpan model dari epoch 28:
+5 kelas burung, 548 gambar setiap kelas (2,740 semuanya). Accuracy pada **421 gambar test** daripada jurugambar yang tiada dalam data training:
 
-| Kelas | Recall |
-|---|---|
-| ostrich | 90% |
-| swan | 80% |
-| crow | 77% |
-| penguin | 77% |
-| pigeon | 77% |
-| **Accuracy keseluruhan** | **80%** |
+| Dilatih dengan | Test: gambar penuh | Test: gambar potong |
+|---|---|---|
+| Gambar potong sahaja | 55% | 75% |
+| **Gambar penuh + potong** | **70%** | **77%** |
 
-Angka ini diukur pada gambar validation yang **dipotong rapat** pada burung. Model yang sama hanya mencapai kira-kira 61% pada gambar penuh. Gambar validation turut digunakan untuk memilih model terbaik, jadi accuracy sebenar mungkin lebih rendah sedikit.
+Recall setiap kelas bagi model penuh + potong:
+
+| Kelas | Gambar penuh | Gambar potong |
+|---|---|---|
+| ostrich | 87% | 89% |
+| swan | 70% | 79% |
+| crow | 67% | 73% |
+| pigeon | 55% | 72% |
+| penguin | 67% | 71% |
+
+Test set tidak digunakan untuk training atau memilih model. Hasil berubah sedikit setiap kali train.
 
 Gambar contoh datang dari [iNaturalist](https://www.inaturalist.org) dan tidak disertakan, sebab kebanyakannya berlesen CC BY-NC. Senarai jurugambar, lesen dan pautan asal ada dalam `data/SOURCES.csv`.
 
@@ -145,7 +153,7 @@ Input 128×128×3
 → Dense bilangan kelas (softmax)
 ```
 
-Default: maksimum 50 epoch, batch size 32, split 80% training / 20% validation. Learning rate dikecilkan separuh jika validation loss tidak bertambah baik selama 4 epoch, dan training berhenti awal selepas 10 epoch tanpa peningkatan.
+Default: maksimum 50 epoch, batch size 32, split 70% training / 15% validation / 15% test. Learning rate dikecilkan separuh jika validation loss tidak bertambah baik selama 4 epoch, dan training berhenti awal selepas 10 epoch tanpa peningkatan.
 
 ## Struktur projek
 
@@ -162,6 +170,8 @@ Default: maksimum 50 epoch, batch size 32, split 80% training / 20% validation. 
 │   └── image_classifier_template.ipynb
 ├── scripts/
 │   └── create_classes.py     # buat folder kelas
+├── tests/
+│   └── test_split.py         # semak pembahagian gambar
 └── src/
     ├── config.py             # tajuk, saiz gambar, epoch, split
     ├── model.py              # architecture CNN

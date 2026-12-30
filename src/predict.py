@@ -22,10 +22,14 @@ def load_labels(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def load_image(source, img_size):
+    """Raw pixels 0-255; the model rescales internally. Shared by training and prediction."""
+    image = tf.keras.utils.load_img(source, target_size=img_size, interpolation="bilinear")
+    return np.asarray(image, dtype="uint8")
+
+
 def predict_image(model, class_names, image_path: Path):
-    image = tf.keras.utils.load_img(image_path, target_size=model.input_shape[1:3])
-    array = tf.keras.utils.img_to_array(image)  # raw pixels 0-255; model rescales internally
-    array = np.expand_dims(array, axis=0)
+    array = np.expand_dims(load_image(image_path, model.input_shape[1:3]), axis=0)
     probabilities = model.predict(array, verbose=0)[0]
     ranking = np.argsort(probabilities)[::-1]
     return [(class_names[i], float(probabilities[i])) for i in ranking]

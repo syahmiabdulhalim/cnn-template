@@ -3,10 +3,14 @@
 Example:
     python src/train.py
     python src/train.py --epochs 80 --img-size 160
+    python src/train.py --data-dir data/dataset data/cropped
 """
 import argparse
+import csv
 import json
+import random
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,9 +33,12 @@ from config import (
     MODEL_FILENAME,
     OUTPUT_DIR,
     SEED,
+    SOURCES_FILE,
+    TEST_SPLIT,
     VALIDATION_SPLIT,
 )
 from model import build_model
+from predict import load_image
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
@@ -46,10 +53,45 @@ def check_dataset(data_dir: Path):
 
     print("Dataset:")
     for class_dir in class_dirs:
-        count = sum(1 for p in class_dir.rglob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)
+        count = sum(1 for p in class_dir.glob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)
         print(f"  {class_dir.name}: {count} images")
         if count < 10:
             raise SystemExit(f"Class '{class_dir.name}' has only {count} images. Add more first.")
+
+
+def load_photographers():
+    if not SOURCES_FILE.exists():
+        return {}
+    with SOURCES_FILE.open(encoding="utf-8", newline="") as file:
+        return {row["file"]: row["attribution"] for row in csv.DictReader(file)}
+
+
+def split_files(data_dirs, photographers):
+    """Split each class into training, validation and test files.
+
+    Files with the same class/name in several folders (e.g. full and cropped)
+    and photos by the same photographer always land in the same part.
+    """
+    names = defaultdict(lambda: defaultdict(list))
+    for data_dir in data_dirs:
+        for path in sorted(data_dir.glob("*/*")):
+            if path.suffix.lower() in IMAGE_EXTENSIONS:
+                names[path.parent.name][path.name].append(path)
+
+    parts = {"training": [], "validation": [], "test": []}
+    for class_name, files in sorted(names.items()):
+        groups = defaultdict(list)
+        for name in files:
+            groups[photographers.get(f"{class_name}/{name}", name)].append(name)
+        groups = list(groups.values())
+        random.Random(SEED).shuffle(groups)
+        for part, share in (("test", TEST_SPLIT), ("validation", VALIDATION_SPLIT), ("training", 1)):
+            taken = 0
+            while groups and taken < share * len(files):
+                group = groups.pop()
+                taken += len(group)
+                parts[part] += [path for name in group for path in files[name]]
+    return sorted(names), parts
 
 
 def save_history_plot(history, path: Path):
@@ -73,10 +115,7 @@ def save_history_plot(history, path: Path):
     plt.close()
 
 
-def save_evaluation(model, val_ds, class_names, output_dir: Path):
-    y_true = np.concatenate([labels.numpy() for _, labels in val_ds])
-    probabilities = model.predict(val_ds, verbose=0)
-    y_pred = np.argmax(probabilities, axis=1)
+def save_evaluation(y_true, y_pred, class_names, output_dir: Path):
 
     report = classification_report(y_true, y_pred, target_names=class_names, zero_division=0)
     (output_dir / "classification_report.txt").write_text(report, encoding="utf-8")
@@ -101,37 +140,30 @@ def save_evaluation(model, val_ds, class_names, output_dir: Path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
+    parser.add_argument("--data-dir", type=Path, nargs="+", default=[DATA_DIR], help="One or more dataset folders")
     parser.add_argument("--epochs", type=int, default=EPOCHS)
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     parser.add_argument("--img-size", type=int, default=IMG_SIZE[0], help="Square image size, e.g. 128")
     args = parser.parse_args()
 
     img_size = (args.img_size, args.img_size)
-    check_dataset(args.data_dir)
+    for data_dir in args.data_dir:
+        check_dataset(data_dir)
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    common = dict(
-        directory=args.data_dir,
-        validation_split=VALIDATION_SPLIT,
-        seed=SEED,
-        image_size=img_size,
-        batch_size=args.batch_size,
-        label_mode="int",
-    )
-    # Both subsets need the same shuffle and seed, otherwise they overlap.
-    train_ds = tf.keras.utils.image_dataset_from_directory(subset="training", shuffle=True, **common)
-    val_ds = tf.keras.utils.image_dataset_from_directory(subset="validation", shuffle=True, **common)
-
-    class_names = train_ds.class_names
+    class_names, parts = split_files(args.data_dir, load_photographers())
     print("Classes:", class_names)
     (MODEL_DIR / LABELS_FILENAME).write_text(json.dumps(class_names, indent=2), encoding="utf-8")
 
-    autotune = tf.data.AUTOTUNE
-    train_ds = train_ds.cache().shuffle(1000, seed=SEED).prefetch(autotune)
-    # cache() also freezes the validation order, which save_evaluation relies on.
-    val_ds = val_ds.cache().prefetch(autotune)
+    # shortcut: all images are held in memory (about 50 KB each at 128x128), stream from disk past ~50,000 images
+    data = {}
+    for part, files in parts.items():
+        print(f"{part}: {len(files)} images")
+        data[part] = (
+            np.stack([load_image(path, img_size) for path in files]),
+            np.array([class_names.index(path.parent.name) for path in files]),
+        )
 
     model = build_model(num_classes=len(class_names), img_size=img_size)
     model.summary()
@@ -151,19 +183,24 @@ def main():
     ]
 
     history = model.fit(
-        train_ds,
-        validation_data=val_ds,
+        *data["training"],
+        validation_data=data["validation"],
         epochs=args.epochs,
+        batch_size=args.batch_size,
         callbacks=callbacks,
     )
 
     model.save(MODEL_DIR / MODEL_FILENAME)
     save_history_plot(history, OUTPUT_DIR / "training_history.png")
-    save_evaluation(model, val_ds, class_names, OUTPUT_DIR)
 
-    loss, accuracy = model.evaluate(val_ds, verbose=0)
-    print(f"Validation loss: {loss:.4f}")
-    print(f"Validation accuracy: {accuracy:.2%}")
+    # The test images were not used for training or for choosing the best epoch.
+    x_test, y_test = data["test"]
+    y_pred = np.argmax(model.predict(x_test, verbose=0), axis=1)
+    save_evaluation(y_test, y_pred, class_names, OUTPUT_DIR)
+    print(f"Test accuracy: {np.mean(y_pred == y_test):.2%}")
+    for data_dir in args.data_dir:
+        chosen = np.array([path.parent.parent == data_dir for path in parts["test"]])
+        print(f"  {data_dir}: {np.mean(y_pred[chosen] == y_test[chosen]):.2%}")
     print(f"Model saved to: {MODEL_DIR / MODEL_FILENAME}")
 
 
