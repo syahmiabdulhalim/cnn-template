@@ -2,7 +2,7 @@
 
 Example:
     python src/train.py
-    python src/train.py --epochs 30 --img-size 160
+    python src/train.py --epochs 80 --img-size 160
 """
 import argparse
 import json
@@ -142,9 +142,10 @@ def main():
             monitor="val_accuracy",
             save_best_only=True,
         ),
+        tf.keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=4, verbose=1),
         tf.keras.callbacks.EarlyStopping(
             monitor="val_loss",
-            patience=5,
+            patience=10,  # longer than the plateau patience, so lower rates get a chance
             restore_best_weights=True,
         ),
     ]

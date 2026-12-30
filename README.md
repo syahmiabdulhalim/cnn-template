@@ -66,7 +66,7 @@ python src/train.py
 Pilihan tambahan:
 
 ```bash
-python src/train.py --epochs 30 --img-size 160
+python src/train.py --epochs 80 --img-size 160
 python src/train.py --data-dir path/ke/dataset/lain
 ```
 
@@ -114,18 +114,18 @@ Tukar tajuk app melalui `APP_TITLE` dalam `src/config.py`.
 
 ## Hasil contoh
 
-5 kelas burung, 548 gambar setiap kelas (2,740 semuanya), 20 epoch, split 80/20:
+5 kelas burung, 548 gambar setiap kelas (2,740 semuanya), split 80/20. Had 50 epoch; training berhenti awal pada epoch 38 dan menyimpan model dari epoch 28:
 
 | Kelas | Recall |
 |---|---|
-| swan | 88% |
-| ostrich | 82% |
+| ostrich | 90% |
+| swan | 80% |
+| crow | 77% |
 | penguin | 77% |
-| pigeon | 67% |
-| crow | 63% |
-| **Accuracy keseluruhan** | **76%** |
+| pigeon | 77% |
+| **Accuracy keseluruhan** | **80%** |
 
-Angka ini diukur pada gambar validation yang **dipotong rapat** pada burung. Model yang sama hanya mencapai kira-kira 57% pada gambar penuh. Gambar validation turut digunakan untuk memilih model terbaik, jadi accuracy sebenar mungkin lebih rendah sedikit.
+Angka ini diukur pada gambar validation yang **dipotong rapat** pada burung. Model yang sama hanya mencapai kira-kira 61% pada gambar penuh. Gambar validation turut digunakan untuk memilih model terbaik, jadi accuracy sebenar mungkin lebih rendah sedikit.
 
 Gambar contoh datang dari [iNaturalist](https://www.inaturalist.org) dan tidak disertakan, sebab kebanyakannya berlesen CC BY-NC. Senarai jurugambar, lesen dan pautan asal ada dalam `data/SOURCES.csv`.
 
@@ -145,7 +145,7 @@ Input 128×128×3
 → Dense bilangan kelas (softmax)
 ```
 
-Default: 20 epoch, batch size 32, split 80% training / 20% validation. Training berhenti awal jika validation loss tidak bertambah baik selama 5 epoch.
+Default: maksimum 50 epoch, batch size 32, split 80% training / 20% validation. Learning rate dikecilkan separuh jika validation loss tidak bertambah baik selama 4 epoch, dan training berhenti awal selepas 10 epoch tanpa peningkatan.
 
 ## Struktur projek
 
