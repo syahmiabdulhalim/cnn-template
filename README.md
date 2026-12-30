@@ -197,3 +197,7 @@ Bermula daripada projek CSC583 Bird Species Identification, kemudian dijadikan t
 - codebasics CNN: https://www.youtube.com/watch?v=7HPwo4wnJeA
 - codebasics data augmentation: https://www.youtube.com/watch?v=mTVf7BN7S8w
 - Keith Galli Tkinter: https://www.youtube.com/watch?v=D8-snVfekto
+
+## Lesen
+
+Kod dalam repo ini berlesen [MIT](LICENSE). Gambar yang disenaraikan dalam `data/SOURCES.csv` kekal di bawah lesen jurugambar masing-masing.
